@@ -4,8 +4,10 @@ import { initialPotential, potentialSaveSchema } from '$lib/potential';
 import { uuid } from '$lib/server/input';
 import { getPotential, savePotential } from '$lib/server/potential';
 import type { Actions, PageServerLoad } from './$types';
+import { potentialLinkSummary } from '$lib/server/potential-links';
 
 export const load: PageServerLoad = async ({ params }) => ({
+  links: params.id === 'new' ? null : await potentialLinkSummary(uuid(params.id)),
   row:
     params.id === 'new'
       ? { ...initialPotential, id: randomUUID(), revision: null }

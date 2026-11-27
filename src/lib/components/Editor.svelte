@@ -17,6 +17,8 @@
   import InstagramShare from './InstagramShare.svelte';
   import DeleteRecord from './DeleteRecord.svelte';
   import type { InstagramDraft, InstagramPublication } from '$lib/instagram';
+  import PotentialReference from './PotentialReference.svelte';
+  import type { PotentialReference as PotentialReferenceData } from '$lib/potential-reference';
 
   let {
     statue,
@@ -26,6 +28,7 @@
     instagramEnabled,
     instagramPublication,
     instagramDraft,
+    potentialReference,
   }: {
     statue: Statue;
     photos: Photo[];
@@ -34,6 +37,7 @@
     instagramEnabled: boolean;
     instagramPublication: InstagramPublication | null;
     instagramDraft: InstagramDraft | null;
+    potentialReference: PotentialReferenceData;
   } = $props();
   function fieldsFrom(row: Statue): Fields {
     return Object.fromEntries(
@@ -69,6 +73,7 @@
   let videos = $state(initial.videos);
   let videoBusy = $state(false);
   let videoPending = $state(false);
+  let referenceBusy = $state(false);
   const missingAlt = $derived(
     photos.filter((photo) => photo.rights_status === 'approved' && !photo.alt_text.trim()).length,
   );
@@ -162,6 +167,10 @@
 
   beforeNavigate((navigation) => {
     if (deleted) return;
+    if (referenceBusy) {
+      navigation.cancel();
+      return;
+    }
     if (deleting) {
       navigation.cancel();
       return;
@@ -489,6 +498,7 @@
   }
 
   async function removeRecord() {
+    if (referenceBusy) return;
     if (saving || conflict || uploadBusy || photoBusy || publishing || deleting || videoBusy)
       return;
     deleting = true;
@@ -535,9 +545,11 @@
 
   {#if !capture}
     <nav class="section-nav" aria-label="Editing sections">
-      <a href="#photos">Photos</a><a href="#videos">Videos</a><a href="#overview">Overview</a><a
-        href="#location">Location</a
-      ><a href="#research">Research</a><a href="#publishing">Publishing</a>
+      <a href="#potential-reference">Potential reference</a><a href="#photos">Photos</a><a
+        href="#videos">Videos</a
+      ><a href="#overview">Overview</a><a href="#location">Location</a><a href="#research"
+        >Research</a
+      ><a href="#publishing">Publishing</a>
     </nav>
   {/if}
 
@@ -716,6 +728,16 @@
       >Add more details</button
     >
   {/if}
+  <PotentialReference
+    statueId={statue.id}
+    title={fields.title}
+    city={fields.city}
+    country={fields.country}
+    initialReference={potentialReference}
+    locked={deleting || deleted}
+    bind:busy={referenceBusy}
+  />
+
   {#if !capture || advanced}
     <section class="panel" id="location">
       <h2>Location</h2>
@@ -982,7 +1004,14 @@
     name={fields.title.trim() || 'Untitled statue'}
     label="Delete statue"
     explanation="Remove this statue, its saved details and photo/video links from the Atlas, including its public page. Existing Instagram posts will remain on Instagram."
-    disabled={saving || conflict || uploadBusy || photoBusy || publishing || deleting || videoBusy}
+    disabled={saving ||
+      conflict ||
+      uploadBusy ||
+      photoBusy ||
+      publishing ||
+      deleting ||
+      videoBusy ||
+      referenceBusy}
     ondelete={removeRecord}
   />
 </main>

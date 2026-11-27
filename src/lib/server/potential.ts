@@ -12,6 +12,11 @@ import suggestions from './potential-suggestions.json';
 import imageSuggestions from './potential-image-suggestions.json';
 import mapLocations from './potential-map-locations.json';
 import type { PotentialMapRow } from '$lib/potential-map';
+import {
+  catalogueStage,
+  type LinkedStatue,
+  type PotentialCatalogueRow,
+} from '$lib/potential-reference';
 
 export function mapLocation(row: PotentialStatue): PotentialMapRow['map_location'] {
   if (row.latitude !== null && row.longitude !== null) {
@@ -92,11 +97,25 @@ async function find(db: Store, id: string) {
 }
 
 export async function listPotential() {
+  const links = await database().all<LinkedStatue>(
+    `SELECT l.potential_id,s.id,s.title,s.web_status FROM statue_potential_links l JOIN statues s ON s.id=l.statue_id`,
+  );
+  const byPotential = new Map<string, LinkedStatue[]>();
+  for (const link of links) {
+    const key = link.potential_id.toLowerCase();
+    const group = byPotential.get(key) ?? [];
+    group.push(link);
+    byPotential.set(key, group);
+  }
   return (
     await database().all<StoredPotential>(
       `SELECT ${columns} FROM potential_statues ORDER BY CASE WHEN city='London' THEN 0 ELSE 1 END, country, city, name`,
     )
-  ).map(decode);
+  ).map((stored): PotentialCatalogueRow => {
+    const row = decode(stored);
+    const linked_statues = byPotential.get(row.id.toLowerCase()) ?? [];
+    return { ...row, linked_statues, catalogue_stage: catalogueStage(linked_statues) };
+  });
 }
 
 export async function getPotential(id: string) {
@@ -152,6 +171,7 @@ export async function deletePotential(id: string, revision: number) {
     if (!row) error(404, 'Potential statue not found.');
     if (row.revision !== revision)
       error(409, 'This potential statue changed. Reload it before deleting.');
+    await db.run('DELETE FROM statue_potential_links WHERE potential_id=@id', { id });
     await db.run('DELETE FROM potential_statues WHERE id=@id', { id });
   });
 }

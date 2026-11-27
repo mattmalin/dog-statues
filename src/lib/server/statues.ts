@@ -177,6 +177,7 @@ export async function deleteStatue(id: string, revision: number) {
     await db.run('DELETE FROM instagram_publications WHERE statue_id=@id', { id });
     await db.run('DELETE FROM media_assets WHERE statue_id=@id', { id });
     await db.run('DELETE FROM video_assets WHERE statue_id=@id', { id });
+    await db.run('DELETE FROM statue_potential_links WHERE statue_id=@id', { id });
     await db.run('DELETE FROM statues WHERE id=@id', { id });
   });
 }

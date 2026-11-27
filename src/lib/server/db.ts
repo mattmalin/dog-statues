@@ -78,6 +78,10 @@ function sqliteClient(): Client {
       db.exec(readFileSync('migrations/sqlite/009_videos.sql', 'utf8'));
       db.exec('PRAGMA user_version=9');
     }
+    if (version < 10) {
+      db.exec(readFileSync('migrations/sqlite/010_potential_links.sql', 'utf8'));
+      db.exec('PRAGMA user_version=10');
+    }
     db.exec('COMMIT');
   } catch (cause) {
     db.exec('ROLLBACK');

@@ -70,6 +70,16 @@ Use your own test photos or clearly fictitious fixtures. Shut down the LAN serve
 
 ## Automated checks
 
+### Potential statue references
+
+In a statue's private editor, **Potential reference** jumps to a research panel. Suggestions use the current statue name and location; search matches saved potential-record fields, notes, source URLs and image details. **View research** previews a candidate; **Link this potential record** saves the association. A statue entry has at most one linked potential record. You can explicitly replace it or remove the link. These actions never copy content or alter any existing statue fields, media, revision or publication snapshot, and do not interfere with the field autosave. Reference images remain external research references, not uploaded photos or permissions.
+
+The linked panel loads current saved research when the editor opens, refreshes on returning to the tab, and offers **Refresh research**. Unsaved changes in the potential editor are not visible until saved. **Open potential record** opens its editor in another tab. The link and research are private: public pages, private public-page previews, RSS and Instagram captions exclude them.
+
+Potential lists show a separate **Catalogue stage**, with a filter under **More filters**: **Active potential** means no linked statue entry; **In draft** means a linked entry exists but none is currently published (including hidden entries); **Already published** means at least one linked entry is currently published. This stage is derived, not manually edited. Linking does not archive a potential record or change its existing research/visit status. If more than one statue entry references the same potential record, a currently published entry takes priority. Potential editors show their stage and links back to the statue editors. Removing either record removes the association and preserves the other record.
+
+SQLite applies migration 010 automatically. Production SQL needs `010_potential_links.sql` via `npm.cmd run migrate` before deploying this version. Database backups include the new `dog_statues.statue_potential_links` table; no new Azure resources or file storage are required. Run `npx.cmd playwright test tests/potential-reference.spec.ts --workers=1` (with `PLAYWRIGHT_CHANNEL=msedge` for installed Edge) to check suggestions/search, latest research, field preservation, private/public separation, stages, deletion and stale-link protection in the isolated test database.
+
 ### Video clips
 
 The statue editor's **Videos** section accepts multiple MP4, MOV or WebM files, or **Record video** on a phone. Each statue can hold six clips, up to 100 MiB and 90 seconds each, at up to 4K input resolution. Uploads show progress, process one at a time, and offer **Retry video** if interrupted. Keep the editor tab open until completion; selected files cannot be recovered after closing it. **Video details** provides a description, credit, website permission and optional WebVTT captions for speech/meaningful sound. Reorder clips with the arrows. Removal asks for confirmation. Originals remain in private storage for backup/recovery after record/clip removal, as with photos.

@@ -12,6 +12,7 @@
     sortRecords,
   } from '$lib/record-lists';
   import { potentialStatuses } from '$lib/potential';
+  import { catalogueStages } from '$lib/potential-reference';
   import { page } from '$app/state';
   import type { PageProps } from './$types';
   let { data }: PageProps = $props();
@@ -24,6 +25,7 @@
   let images = $state('all');
   let map = $state('all');
   let sources = $state('all');
+  let stage = $state('all');
   const statuses = [
     { value: 'active', label: 'Active' },
     { value: 'all', label: 'All' },
@@ -47,6 +49,7 @@
     images = 'all';
     map = 'all';
     sources = 'all';
+    stage = 'all';
   }
   const filtered = $derived(
     sortRecords(
@@ -56,6 +59,7 @@
           (status === 'all' ||
             (status === 'active' ? row.status !== 'archived' : row.status === status)) &&
           matchesSearch(row.search_text, search) &&
+          (stage === 'all' || row.catalogue_stage === stage) &&
           (!country || samePlace(row.country, country)) &&
           (!city || samePlace(row.city, city)) &&
           (images === 'all' ||
@@ -96,6 +100,13 @@
     {sorts}
     onclear={clear}
   >
+    <label
+      >Catalogue stage<select bind:value={stage}
+        ><option value="all">All stages</option
+        >{#each Object.entries(catalogueStages) as [value, label]}<option {value}>{label}</option
+          >{/each}</select
+      ></label
+    >
     <label
       >Country<select bind:value={country} onchange={() => (city = '')}
         ><option value="">All countries</option>{#each countries as place}<option value={place}
@@ -178,6 +189,7 @@
                 >{[row.city, row.country].filter(Boolean).join(', ')}</small
               >
               <small>{row.pin_checked ? 'Pin checked' : 'Pin to check'}</small>
+              <small>{catalogueStages[row.catalogue_stage]}</small>
             </div>
           </div>
           <span class="badge">{potentialStatuses[row.status]}</span><span aria-hidden="true">›</span

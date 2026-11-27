@@ -9,6 +9,7 @@
   import { message, send } from '$lib/client';
   import { googleMapsUrl } from '$lib/maps';
   import type { PageProps } from './$types';
+  import { catalogueStages } from '$lib/potential-reference';
 
   let { data, form }: PageProps = $props();
   const initialFields = () => ({ ...data.row });
@@ -76,6 +77,20 @@
   <a class="back" href="/admin/potential">← Potential future dog statues</a>
   <h1>{data.row.name || 'Add potential statue'}</h1>
   <p>Private research. Save a name, source or map pin to return to later.</p>
+  {#if data.links}
+    <section class="panel" aria-label="Catalogue links">
+      <p>Catalogue stage: <strong>{catalogueStages[data.links.catalogue_stage]}</strong></p>
+      {#if data.links.linked_statues.length}<p>Linked statue records:</p>
+        <ul>
+          {#each data.links.linked_statues as statue}<li>
+              <a href={'/admin/statues/' + statue.id}>{statue.title.trim() || 'Untitled statue'}</a>
+            </li>{/each}
+        </ul>{/if}
+      <p class="hint">
+        This stage follows linked statue records. Research and visit status stay separate.
+      </p>
+    </section>
+  {/if}
   <form
     inert={deleting}
     method="POST"
