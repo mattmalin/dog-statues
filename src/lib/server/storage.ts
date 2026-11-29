@@ -3,20 +3,36 @@ import { createReadStream } from 'node:fs';
 import { Readable } from 'node:stream';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { BlobServiceClient } from '@azure/storage-blob';
-import { DefaultAzureCredential } from '@azure/identity';
+import type { ContainerClient } from '@azure/storage-blob';
 import { error } from '@sveltejs/kit';
 import sharp from 'sharp';
 import { config } from './config';
 
-const service = config.blobConnection
-  ? BlobServiceClient.fromConnectionString(config.blobConnection)
-  : config.blobAccount
-    ? new BlobServiceClient(config.blobAccount, new DefaultAzureCredential())
-    : null;
-const container = service?.getContainerClient(config.blobContainer);
+let containerClient: Promise<ContainerClient> | undefined;
+async function getContainer() {
+  if (!config.blobConnection && !config.blobAccount) return null;
+  // Load Azure SDK entry points sequentially, only when cloud storage is used.
+  // This avoids Node 24's concurrent ESM/CommonJS proxy-agent loading race.
+  containerClient ??= (async () => {
+    const { BlobServiceClient } = await import('@azure/storage-blob');
+    if (config.blobConnection)
+      return BlobServiceClient.fromConnectionString(config.blobConnection).getContainerClient(
+        config.blobContainer,
+      );
+    const { DefaultAzureCredential } = await import('@azure/identity');
+    return new BlobServiceClient(
+      config.blobAccount!,
+      new DefaultAzureCredential(),
+    ).getContainerClient(config.blobContainer);
+  })().catch((cause) => {
+    containerClient = undefined;
+    throw cause;
+  });
+  return containerClient;
+}
 const filePath = (key: string) => join(config.dataDir, 'media', key);
 export async function putMediaFile(key: string, source: string) {
+  const container = await getContainer();
   if (container) {
     await container
       .getBlockBlobClient(key)
@@ -36,6 +52,7 @@ export async function putMediaFile(key: string, source: string) {
 
 export async function streamMedia(key: string, request: Request, mime: string, attachment = false) {
   try {
+    const container = await getContainer();
     const blob = container?.getBlockBlobClient(key);
     const size = blob
       ? (await blob.getProperties()).contentLength!
@@ -96,7 +113,8 @@ export type Variant = 'web' | 'thumb' | 'original';
 export const photoKey = (statue: string, id: string, variant: Variant) =>
   `${statue}/${id}/${variant}`;
 
-async function put(key: string, contents: Buffer) {
+export async function put(key: string, contents: Buffer) {
+  const container = await getContainer();
   if (container) {
     await container.getBlockBlobClient(key).uploadData(contents);
     return;
@@ -112,9 +130,18 @@ async function put(key: string, contents: Buffer) {
   }
 }
 
-export async function readPhoto(statue: string, id: string, variant: Variant) {
-  const key = photoKey(statue, id, variant);
+export async function readPhoto(
+  statue: string,
+  id: string,
+  variant: Variant,
+  editId?: string | null,
+) {
+  const key =
+    editId && variant !== 'original'
+      ? `${statue}/${id}/edits/${editId}/${variant}`
+      : photoKey(statue, id, variant);
   try {
+    const container = await getContainer();
     return container
       ? await container.getBlockBlobClient(key).downloadToBuffer()
       : await readFile(filePath(key));
@@ -133,8 +160,9 @@ export async function photoResponse(
   id: string,
   variant: Variant,
   mime = 'image/jpeg',
+  editId?: string | null,
 ) {
-  const contents = await readPhoto(statue, id, variant);
+  const contents = await readPhoto(statue, id, variant, editId);
   return new Response(new Uint8Array(contents), {
     headers: {
       'content-type': mime,

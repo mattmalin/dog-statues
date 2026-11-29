@@ -25,7 +25,10 @@
             {#if statue.photo_id}
               <img
                 class="thumbnail"
-                src={'/media/' + statue.photo_id + '?size=thumb'}
+                src={'/media/' +
+                  statue.photo_id +
+                  '?size=thumb' +
+                  (statue.photo_edit_id ? '&v=' + statue.photo_edit_id : '')}
                 alt={statue.alt_text || copy.site.photoAltPrefix + statue.title}
                 width="480"
                 height="300"

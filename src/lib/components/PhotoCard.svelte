@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Photo } from '$lib/model';
+  import PhotoEditor from './PhotoEditor.svelte';
 
   let {
     photo,
@@ -10,6 +11,9 @@
     busy,
     capture,
     onedit,
+    onrendered,
+    onediting,
+    onsaving,
   }: {
     photo: Photo;
     path: string;
@@ -22,11 +26,15 @@
       action: 'details' | 'cover' | 'earlier' | 'later' | 'delete',
       details?: Partial<Pick<Photo, 'alt_text' | 'credit' | 'rights_status'>>,
     ) => Promise<boolean>;
+    onrendered: (photos: Photo[]) => void;
+    onediting: (open: boolean) => void;
+    onsaving: (saving: boolean) => void;
   } = $props();
   let alt = $state('');
   let credit = $state('');
   let approved = $state(false);
   let open = $state(false);
+  let editing = $state(false);
   let original = $state({ alt: '', credit: '', approved: false });
 
   function toggle() {
@@ -56,7 +64,10 @@
 </script>
 
 <li class="photo-card">
-  <img src={path} alt={photo.alt_text || ''} />
+  <img
+    src={path + (photo.edit_revision ? '?v=' + photo.edit_revision : '')}
+    alt={photo.alt_text || ''}
+  />
   <div class="photo-card-content">
     <strong class="filename">{photo.original_filename}</strong>
     <small
@@ -67,6 +78,20 @@
     {#if photo.rights_status === 'approved' && !photo.alt_text.trim()}
       <small>Alt text missing</small>
     {/if}
+    <button
+      class="secondary"
+      type="button"
+      disabled={busy}
+      onclick={() => {
+        editing = true;
+        onediting(true);
+      }}>Edit photo</button
+    >
+    {#if photo.web_edit_id || photo.instagram_edit_id}<small
+        >{photo.web_edit_id ? 'Website: edited' : 'Website: original'} · {photo.instagram_edit_id
+          ? 'Instagram: edited'
+          : 'Instagram: original'}</small
+      >{/if}
     {#if !capture || open}
       <div class="photo-actions">
         <button
@@ -148,4 +173,14 @@
       </div>
     </form>
   {/if}
+  {#if editing}<PhotoEditor
+      {path}
+      name={photo.original_filename}
+      onsaved={onrendered}
+      {onsaving}
+      onclose={() => {
+        editing = false;
+        onediting(false);
+      }}
+    />{/if}
 </li>

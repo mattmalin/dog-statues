@@ -10,11 +10,19 @@ export const GET: RequestHandler = async ({ params, url }) => {
   const photo = await existingPhoto(statue, id);
   if (!photo) error(404, 'Photo not found.');
   const variant = url.searchParams.get('size');
+  const target = url.searchParams.get('target');
+  const edit =
+    target === 'original'
+      ? null
+      : target === 'instagram'
+        ? photo.instagram_edit_id
+        : photo.web_edit_id;
   return photoResponse(
     statue,
     id,
     variant === 'original' || variant === 'web' ? variant : 'thumb',
     variant === 'original' ? photo.mime_type : 'image/jpeg',
+    edit,
   );
 };
 

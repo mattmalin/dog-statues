@@ -17,6 +17,7 @@ import {
 } from '$lib/instagram';
 import { database } from './db';
 import { existingPhoto, getDraft } from './statues';
+import { idSchema } from '$lib/model';
 
 const accountId = '17841453331510910';
 const version = 'v27.0';
@@ -82,18 +83,27 @@ export async function saveInstagramDraft(id: string, draft: InstagramDraft) {
   });
 }
 
-function signature(statueId: string, photoId: string, expires: number, crop: string) {
+function signature(statueId: string, photoId: string, expires: number, crop: string, edit = '') {
   return createHmac('sha256', env.INSTAGRAM_ACCESS_TOKEN!)
-    .update(`instagram-image:${statueId}:${photoId}:${expires}${crop ? ':' + crop : ''}`)
+    .update(
+      `instagram-image:${statueId}:${photoId}:${expires}${crop ? ':' + crop : ''}${edit ? ':edit:' + edit : ''}`,
+    )
     .digest('hex');
 }
 
-function imageUrl(statueId: string, photoId: string, expires: number, crop: SquareCrop) {
+function imageUrl(
+  statueId: string,
+  photoId: string,
+  expires: number,
+  crop: SquareCrop,
+  editId: string | null,
+) {
   const value = [crop.x, crop.y, crop.zoom].join(',');
   const query = new URLSearchParams({
     expires: String(expires),
     crop: value,
-    signature: signature(statueId, photoId, expires, value),
+    edit: editId ?? 'original',
+    signature: signature(statueId, photoId, expires, value, editId ?? 'original'),
   });
   return `${publicOrigin}/instagram-media/${statueId}/${photoId}?${query}`;
 }
@@ -102,14 +112,16 @@ export async function instagramImage(statueId: string, photoId: string, url: URL
   const expires = Number(url.searchParams.get('expires'));
   const supplied = url.searchParams.get('signature') ?? '';
   const value = url.searchParams.get('crop') ?? '';
+  const edit = url.searchParams.get('edit') ?? '';
   if (
     !instagramEnabled() ||
     !Number.isSafeInteger(expires) ||
     expires <= Date.now() ||
     !/^[a-f0-9]{64}$/.test(supplied) ||
+    (edit !== '' && edit !== 'original' && !idSchema.safeParse(edit).success) ||
     !timingSafeEqual(
       Buffer.from(supplied),
-      Buffer.from(signature(statueId, photoId, expires, value)),
+      Buffer.from(signature(statueId, photoId, expires, value, edit)),
     )
   ) {
     error(404, 'Photo not found.');
@@ -117,8 +129,19 @@ export async function instagramImage(statueId: string, photoId: string, url: URL
   if ((await existingPhoto(statueId, photoId))?.rights_status !== 'approved')
     error(404, 'Photo not found.');
   const { readPhoto } = await import('./storage');
+  const editId = edit && edit !== 'original' ? edit : null;
+  if (
+    editId &&
+    !(
+      await database().all('SELECT id FROM photo_edits WHERE id=@id AND photo_id=@photo', {
+        id: editId,
+        photo: photoId,
+      })
+    ).length
+  )
+    error(404, 'Photo not found.');
   const { default: sharp } = await import('sharp');
-  const image = sharp(await readPhoto(statueId, photoId, 'web'));
+  const image = sharp(await readPhoto(statueId, photoId, 'web', editId));
   const [x, y, zoom] = value.split(',').map(Number);
   const crop = value ? squareCropSchema.parse({ x, y, zoom }) : null;
   const { width, height } = await image.metadata();
@@ -228,6 +251,14 @@ export async function publishInstagram(
       (photo) => photo.rights_status === 'approved' && input.photoIds.includes(photo.id),
     );
     if (
+      selected.some((photo) =>
+        input.edits
+          ? input.edits[photo.id] !== photo.instagram_edit_id
+          : Boolean(photo.instagram_edit_id),
+      )
+    )
+      error(409, 'Photo versions changed. Review the Instagram post again.');
+    if (
       instagramCaption(statue.web_description, statue.city, statue.country) !== input.caption ||
       selected.map((photo) => photo.id).join(',') !== input.photoIds.join(',')
     ) {
@@ -262,7 +293,13 @@ export async function publishInstagram(
     const children = await Promise.all(
       chosen.map((photo) =>
         create({
-          image_url: imageUrl(id, photo.id, expires, input.crops?.[photo.id] ?? defaultCrop),
+          image_url: imageUrl(
+            id,
+            photo.id,
+            expires,
+            input.crops?.[photo.id] ?? defaultCrop,
+            photo.instagram_edit_id,
+          ),
           ...(chosen.length > 1 ? { is_carousel_item: 'true' } : { caption: input.caption }),
           ...(photo.alt_text ? { alt_text: photo.alt_text } : {}),
         }),

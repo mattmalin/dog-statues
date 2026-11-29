@@ -74,6 +74,7 @@
   let videoBusy = $state(false);
   let videoPending = $state(false);
   let referenceBusy = $state(false);
+  let photoEditorOpen = $state(false);
   const missingAlt = $derived(
     photos.filter((photo) => photo.rights_status === 'approved' && !photo.alt_text.trim()).length,
   );
@@ -167,6 +168,10 @@
 
   beforeNavigate((navigation) => {
     if (deleted) return;
+    if (photoEditorOpen) {
+      navigation.cancel();
+      return;
+    }
     if (referenceBusy) {
       navigation.cancel();
       return;
@@ -612,6 +617,9 @@
             busy={photoBusy || uploadBusy || publishing || videoBusy}
             capture={capture && !advanced}
             onedit={(...args) => photoEdit(photo.id, args)}
+            onrendered={(next) => (photos = next)}
+            onediting={(open) => (photoEditorOpen = open)}
+            onsaving={(busy) => (photoBusy = busy)}
           />
         {/each}
         {#each uploads as entry (entry.id)}

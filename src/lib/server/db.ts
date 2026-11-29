@@ -82,6 +82,10 @@ function sqliteClient(): Client {
       db.exec(readFileSync('migrations/sqlite/010_potential_links.sql', 'utf8'));
       db.exec('PRAGMA user_version=10');
     }
+    if (version < 11) {
+      db.exec(readFileSync('migrations/sqlite/011_photo_edits.sql', 'utf8'));
+      db.exec('PRAGMA user_version=11');
+    }
     db.exec('COMMIT');
   } catch (cause) {
     db.exec('ROLLBACK');

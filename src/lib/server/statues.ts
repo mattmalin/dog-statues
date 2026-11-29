@@ -13,12 +13,13 @@ import { database, writeLock } from './db';
 import { searchText, type DraftListRow } from '$lib/record-lists';
 import { getVideos, videoColumns } from './videos';
 import type { Video, PublicVideo } from '$lib/video';
+import { decoratePhotoEdits } from './photo-edits';
 
 const fieldNames = Object.keys(initialFields) as (keyof Fields)[];
 const adminColumns = `id, ${fieldNames.join(', ')}, slug, web_status, web_published_at,
   updated_at, created_at, revision, cover_media_id, photo_waiver`;
 const photoColumns = `id, statue_id, original_filename, mime_type, size_bytes, width, height, position,
-  alt_text, credit, rights_status`;
+  alt_text, credit, rights_status, web_edit_id, instagram_edit_id, edit_revision`;
 
 const slugFor = (title: string, id: string) => {
   const prefix = title
@@ -140,10 +141,13 @@ export async function getDraft(id: string, db: Transaction = database(), lockRow
   };
 }
 
-function getPhotos(db: Transaction, id: string) {
-  return db.all<Photo>(
-    `SELECT ${photoColumns} FROM media_assets WHERE statue_id=@id ORDER BY position, id`,
-    { id },
+async function getPhotos(db: Transaction, id: string) {
+  return decoratePhotoEdits(
+    await db.all<Photo>(
+      `SELECT ${photoColumns} FROM media_assets WHERE statue_id=@id ORDER BY position, id`,
+      { id },
+    ),
+    db,
   );
 }
 
@@ -175,6 +179,10 @@ export async function deleteStatue(id: string, revision: number) {
         'Check the Instagram publishing status before deleting this statue. A post may still be in progress.',
       );
     await db.run('DELETE FROM instagram_publications WHERE statue_id=@id', { id });
+    await db.run(
+      'DELETE FROM photo_edits WHERE photo_id IN (SELECT id FROM media_assets WHERE statue_id=@id)',
+      { id },
+    );
     await db.run('DELETE FROM media_assets WHERE statue_id=@id', { id });
     await db.run('DELETE FROM video_assets WHERE statue_id=@id', { id });
     await db.run('DELETE FROM statue_potential_links WHERE statue_id=@id', { id });
@@ -250,7 +258,10 @@ export async function existingPhoto(statue: string, id: string) {
   return row;
 }
 
-type NewPhoto = Omit<Photo, 'statue_id' | 'position' | 'alt_text' | 'credit' | 'rights_status'>;
+type NewPhoto = Pick<
+  Photo,
+  'id' | 'original_filename' | 'mime_type' | 'size_bytes' | 'width' | 'height'
+>;
 
 export async function addPhoto(statue: string, photo: NewPhoto, storeFile: () => Promise<void>) {
   return database().write(async (db) => {
@@ -278,6 +289,9 @@ export async function addPhoto(statue: string, photo: NewPhoto, storeFile: () =>
       alt_text: '',
       credit: '',
       rights_status: 'private' as const,
+      web_edit_id: null,
+      instagram_edit_id: null,
+      edit_revision: 0,
     };
   });
 }
@@ -309,6 +323,7 @@ export async function editPhoto(
       };
       if (edit.action === 'delete') {
         if (cover === id) cover = null;
+        await db.run('DELETE FROM photo_edits WHERE photo_id=@id', { id });
         await db.run('DELETE FROM media_assets WHERE id=@id', { id });
       } else {
         await db.run(
@@ -414,12 +429,13 @@ function publicVersion(
         height,
         duration_seconds,
       })),
-    photos: photos.filter(isPublicPhoto).map(({ id, alt_text, credit, width, height }) => ({
-      id,
-      alt_text,
-      credit,
-      width,
-      height,
+    photos: photos.filter(isPublicPhoto).map((photo) => ({
+      id: photo.id,
+      alt_text: photo.alt_text,
+      credit: photo.credit,
+      width: photo.web_edit?.width ?? photo.width,
+      height: photo.web_edit?.height ?? photo.height,
+      edit_id: photo.web_edit_id,
     })),
   };
 }
@@ -472,6 +488,7 @@ export async function listPublicStatues() {
     region: statue.region,
     country: statue.country,
     photo_id: cover?.id ?? null,
+    photo_edit_id: cover?.edit_id ?? null,
     alt_text: cover?.alt_text ?? null,
     credit: cover?.credit ?? null,
   }));
@@ -500,7 +517,10 @@ export async function publicPhoto(id: string) {
     item.photos.some((photo) => photo.id === id),
   );
   if (!version) error(404, 'Photo not found.');
-  return { statue_id: version.id };
+  return {
+    statue_id: version.id,
+    edit_id: version.photos.find((photo) => photo.id === id)?.edit_id ?? null,
+  };
 }
 
 export async function publicVideo(id: string) {

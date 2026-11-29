@@ -10,5 +10,7 @@ export const GET: RequestHandler = async ({ params, url }) => {
     photo.statue_id,
     id,
     url.searchParams.get('size') === 'thumb' ? 'thumb' : 'web',
+    'image/jpeg',
+    photo.edit_id,
   );
 };

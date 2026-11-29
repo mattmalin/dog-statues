@@ -35,10 +35,19 @@
     save: () => Promise<boolean>;
   } = $props();
 
-  const approved = $derived(photos.filter((photo) => photo.rights_status === 'approved'));
+  const approved = $derived(
+    photos
+      .filter((photo) => photo.rights_status === 'approved')
+      .map((photo) => ({
+        ...photo,
+        width: photo.instagram_edit?.width ?? photo.width,
+        height: photo.instagram_edit?.height ?? photo.height,
+      })),
+  );
   const caption = $derived(instagramCaption(description, city, country));
   const ready = $derived(Boolean(approved.length && caption));
   let review = $state(false);
+  let reviewedKey = $state('');
   let selected = $state<string[]>([]);
   let crops = $state<Record<string, SquareCrop>>({});
   let draft = $state<InstagramDraft | undefined>();
@@ -59,6 +68,7 @@
   );
 
   function reviewPost() {
+    reviewedKey = key;
     selected = savedDraft
       ? [...savedDraft.photoIds]
       : approved.length <= instagramPhotoLimit
@@ -103,7 +113,21 @@
 
   async function publishPost() {
     if (publishing || blocked) return;
-    const payload = { photoIds: selectedIds, crops, caption, confirmPublic: true };
+    if (reviewedKey !== key) {
+      publicationError = 'Photo versions changed. Cancel and review the photos again.';
+      return;
+    }
+    const payload = {
+      photoIds: selectedIds,
+      crops,
+      caption,
+      confirmPublic: true,
+      edits: Object.fromEntries(
+        approved
+          .filter((photo) => selected.includes(photo.id))
+          .map((photo) => [photo.id, photo.instagram_edit_id]),
+      ),
+    };
     publishing = true;
     publicationError = '';
     try {
@@ -120,13 +144,16 @@
       publishing = false;
     }
   }
-  const photoUrl = (photo: Photo) => `${api}/photos/${photo.id}?size=web`;
+  const photoUrl = (photo: Photo) =>
+    `${api}/photos/${photo.id}?size=web&target=instagram&v=${photo.instagram_edit_id ?? 'original'}`;
   let open = $state(false);
   let busy = $state(false);
   let notice = $state('');
   let captionBox = $state<HTMLTextAreaElement>();
   let prepared = $state<{ key: string; files: File[] }>();
-  const key = $derived(JSON.stringify([api, approved.map((photo) => photo.id)]));
+  const key = $derived(
+    JSON.stringify([api, approved.map((photo) => [photo.id, photo.instagram_edit_id])]),
+  );
   const files = $derived(prepared?.key === key ? prepared.files : undefined);
 
   async function prepare() {

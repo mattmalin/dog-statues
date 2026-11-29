@@ -11,8 +11,17 @@
       ? data.statue.latitude + ',' + data.statue.longitude
       : [data.statue.address, place, data.statue.postal_code].filter(Boolean).join(', '),
   );
-  const photoUrl = (id: string) =>
-    data.preview ? '/api/admin/statues/' + data.id + '/photos/' + id + '?size=web' : '/media/' + id;
+  const photoUrl = (id: string) => {
+    const version = data.photos.find((photo) => photo.id === id)?.edit_id;
+    return data.preview
+      ? '/api/admin/statues/' +
+          data.id +
+          '/photos/' +
+          id +
+          '?size=web' +
+          (version ? '&v=' + version : '')
+      : '/media/' + id + (version ? '?v=' + version : '');
+  };
   const pin = $derived(googleMapsUrl(data.statue.google_maps_url)?.href);
   const videoUrl = (id: string) =>
     data.preview ? '/api/admin/statues/' + data.id + '/videos/' + id : '/videos/' + id;

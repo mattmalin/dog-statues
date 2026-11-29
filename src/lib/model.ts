@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { googleMapsUrl } from './maps';
+import type { PhotoEditVersion } from './photo-adjustments';
 
 export const idSchema = z.uuidv4();
 export const maxUpload = 25 * 1024 * 1024;
@@ -114,6 +115,11 @@ export type Statue = Fields & {
 };
 
 export type Photo = {
+  web_edit_id: string | null;
+  instagram_edit_id: string | null;
+  edit_revision: number;
+  web_edit?: PhotoEditVersion | null;
+  instagram_edit?: PhotoEditVersion | null;
   id: string;
   statue_id: string;
   original_filename: string;
@@ -126,7 +132,9 @@ export type Photo = {
   credit: string;
   rights_status: 'private' | 'approved';
 };
-export type PublicPhoto = Pick<Photo, 'id' | 'alt_text' | 'credit' | 'width' | 'height'>;
+export type PublicPhoto = Pick<Photo, 'id' | 'alt_text' | 'credit' | 'width' | 'height'> & {
+  edit_id?: string | null;
+};
 export type PublicStatue = Pick<
   Statue,
   | 'title'

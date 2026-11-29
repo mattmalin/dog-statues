@@ -36,6 +36,7 @@ export const instagramDraftSchema = z.strictObject({
 export type InstagramDraft = z.infer<typeof instagramDraftSchema>;
 
 export const instagramRequest = instagramDraftSchema.extend({
+  edits: z.record(idSchema, idSchema.nullable()).optional(),
   photoIds: z.array(idSchema).min(1).max(instagramPhotoLimit),
   crops: instagramDraftSchema.shape.crops.optional(),
   caption: z.string().min(1).max(instagramCaptionLimit),
